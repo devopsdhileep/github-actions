@@ -1,1 +1,13 @@
+name: git_workflows
+on : workflow_dispatch
+jobs :
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name : Hello-world
+        run : echo "hello world"
 
+      - name : running multiple line
+        run : |
+          echo "you have entered to deploy" 
+          echo "printing the second line"
