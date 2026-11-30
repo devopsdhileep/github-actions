@@ -12,4 +12,4 @@ COPY app.py .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Run Python application
-CMD ["python", "app.py"]
+CMD ["python", "-u", "app.py"]
