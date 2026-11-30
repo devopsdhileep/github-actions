@@ -4,10 +4,10 @@ jobs :
   build:
     runs-on: ubuntu-22.04
     steps:
-      - name : Hello-world
+      - name : step 1
         run : echo "hello world"
 
-      - name : running multiple line
+      - name : step 2 
         run : |
           echo "you have entered to deploy" 
           echo "printing the second line"
