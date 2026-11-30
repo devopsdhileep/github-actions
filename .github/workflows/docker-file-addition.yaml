@@ -7,7 +7,7 @@ jobs:
     steps:
       #copy the files from github to 
       - name: copy the dependency file to agents
-        run: actions/checkout@v4
+        uses: actions/checkout@v4
         
       #build the docker file
       -  name: docker build stage
