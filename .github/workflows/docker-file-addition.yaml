@@ -1,2 +1,15 @@
 name: Git-docker-file-addition
-on: 
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+
+      #build the docker file
+      -  name: docker build stage
+         run: docker build -t Github-actions
+
+      #run the created image here
+      -  name: docker run stage
+         run: docker run Github-actions
