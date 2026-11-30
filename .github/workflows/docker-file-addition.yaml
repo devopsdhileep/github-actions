@@ -5,10 +5,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-
+      #copy the files from github to 
+      - name: copy the dependency file to agents
+        run: actions/checkout@v4
+        
       #build the docker file
       -  name: docker build stage
-         run: docker build -t Github-actions
+         run: docker build -t Github-actions .
 
       #run the created image here
       -  name: docker run stage
