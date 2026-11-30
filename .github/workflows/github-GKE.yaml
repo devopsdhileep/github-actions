@@ -61,5 +61,5 @@ jobs:
 
       - name: Deploy to GKE
         run: |
-          kubectl apply -f k8s/deployment.yaml
+          kubectl apply -f deployment.yaml
           kubectl rollout status deployment/python-app -n my-workspace --timeout=180s
