@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: python-container
-          image: YOUR_DOCKERHUB_USERNAME/python-app:v1
+          image: dhileepdevops/python-app:v1
           imagePullPolicy: Always
 
           resources:
