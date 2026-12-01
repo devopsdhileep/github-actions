@@ -61,7 +61,7 @@ jobs:
         with:
           context: .
           push: true
-          tags: dhileepdevops/python-app:v2
+          tags: dhileepdevops/python-app:v3
 
       # ==========================================
       # 5. DEBUG GITHUB OIDC CLAIMS
