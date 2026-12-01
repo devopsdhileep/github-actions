@@ -2,9 +2,9 @@
 name: Python App - SonarQube Security Scan and GKE Deployment
 
 on:
-  push:
-    branches:
-      - main
+  #push:
+  #  branches:
+  #    - main
 
   workflow_dispatch:
 
@@ -23,9 +23,7 @@ jobs:
       # ==========================================
 
       - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+        uses: actions/checkout@v3
 
       # ==========================================
       # 2. SONARQUBE CLOUD SECURITY SCAN
