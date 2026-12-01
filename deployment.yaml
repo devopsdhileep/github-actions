@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: python-container
-          image: dhileepdevops/python-app:v1
+          image: dhileepdevops/python-app:v2
           imagePullPolicy: Always
 
           resources:
