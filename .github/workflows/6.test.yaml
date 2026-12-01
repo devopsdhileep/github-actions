@@ -2,9 +2,9 @@
 name: Python App - SonarQube Security Scan and GKE Deployment
 
 on:
-  #push:
-  #  branches:
-  #    - main
+  push:
+    branches:
+      - main
 
   workflow_dispatch:
 
