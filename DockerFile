@@ -1,8 +1,0 @@
-# Use java base Image
-FROM eclipse-temurin:8u514-b01-jre-resolute
-
-#it is the working directory
-WORKDIR /app
-
-#copy the file to the working directory path
-COPY app.java .
