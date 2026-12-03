@@ -1,5 +1,5 @@
 
-name: Java App - SonarQube Security Scan and GKE Deployment
+name: Java- dockerfiles,sonarQube,dockerhub,gke
 
 on:
   # push:
