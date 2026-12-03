@@ -1,5 +1,5 @@
 
-name: Python App - SonarQube Security Scan and GKE Deployment
+name: Java App - SonarQube Security Scan and GKE Deployment
 
 on:
   # push:
