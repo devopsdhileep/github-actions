@@ -1,4 +1,4 @@
-name: Git-Docker-Build-Push
+name: Python-git-dockerfiles,dockerub
 
 on:
   workflow_dispatch:
