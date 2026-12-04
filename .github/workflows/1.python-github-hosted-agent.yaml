@@ -1,4 +1,4 @@
-name: git_workflows
+name: 1.git_workflows_git_agent
 on : workflow_dispatch
 jobs :
   build:
