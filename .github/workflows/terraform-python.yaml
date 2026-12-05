@@ -1,0 +1,151 @@
+
+name: 101. Python - SonarQube, DockerHub, Terraform, GKE
+
+on:
+  workflow_dispatch:
+    inputs:
+      terraform_action:
+        description: 'Select Terraform Action'
+        required: true
+        type: choice
+        options:
+          - fmt
+          - validate
+          - plan
+          - apply
+        default: plan
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    env:
+      TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
+      TF_VAR_region: ${{ secrets.GKE_REGION }}
+      TF_VAR_container_image: dhileepdevops/python-app:v3
+
+    steps:
+
+      # ==========================================
+      # 1. CHECKOUT SOURCE CODE
+      # ==========================================
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ==========================================
+      # 2. SONARQUBE CLOUD SECURITY SCAN
+      # Only runs when Apply is selected
+      # ==========================================
+
+      - name: SonarQube Cloud Security Scan
+        if: inputs.terraform_action == 'apply'
+        uses: SonarSource/sonarqube-scan-action@v6
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
+            -Dsonar.sources=.
+            -Dsonar.inclusions=app.py
+            -Dsonar.python.version=3.12
+            -Dsonar.qualitygate.wait=true
+
+      # ==========================================
+      # 3. DOCKER HUB LOGIN
+      # Only runs when Apply is selected
+      # ==========================================
+
+      - name: Docker Hub Login
+        if: inputs.terraform_action == 'apply'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # ==========================================
+      # 4. BUILD AND PUSH DOCKER IMAGE
+      # Only runs when Apply is selected
+      # ==========================================
+
+      - name: Build and Push Docker Image
+        if: inputs.terraform_action == 'apply'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: dhileepdevops/python-app:v3
+
+      # ==========================================
+      # 5. AUTHENTICATE TO GOOGLE CLOUD
+      # Not required for Terraform Format
+      # ==========================================
+
+      - name: Authenticate to Google Cloud
+        if: inputs.terraform_action != 'fmt'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      # ==========================================
+      # 6. SETUP TERRAFORM
+      # ==========================================
+
+      - name: Setup Terraform
+        if: inputs.terraform_action != 'fmt'
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      # ==========================================
+      # 7. TERRAFORM FORMAT
+      # ==========================================
+
+      - name: Terraform Format
+        if: inputs.terraform_action == 'fmt'
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Terraform Format Check
+        if: inputs.terraform_action == 'fmt'
+        run: terraform fmt -check -recursive
+
+      # ==========================================
+      # 8. TERRAFORM INIT
+      # ==========================================
+
+      - name: Terraform Init
+        if: inputs.terraform_action != 'fmt'
+        run: terraform init
+
+      # ==========================================
+      # 9. TERRAFORM VALIDATE
+      # ==========================================
+
+      - name: Terraform Validate
+        if: inputs.terraform_action == 'validate'
+        run: terraform validate
+
+      # ==========================================
+      # 10. TERRAFORM PLAN
+      # ==========================================
+
+      - name: Terraform Plan
+        if: inputs.terraform_action == 'plan'
+        run: terraform plan
+
+      # ==========================================
+      # 11. TERRAFORM APPLY
+      # ==========================================
+
+      - name: Terraform Apply
+        if: inputs.terraform_action == 'apply'
+        run: terraform apply -auto-approve
