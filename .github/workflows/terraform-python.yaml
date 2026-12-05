@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-      TF_VAR_project_id: ${{ secrets.GCP_PROJECT_ID }}
-      TF_VAR_region: ${{ secrets.GKE_REGION }}
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_region: ${{ vars.GKE_REGION }}
       TF_VAR_container_image: dhileepdevops/python-app:v3
 
     steps:
@@ -100,8 +100,8 @@ jobs:
       if: inputs.terraform_action != 'fmt'
       uses: google-github-actions/auth@v2
       with:
-        workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
-        service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+        workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+        service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
         create_credentials_file: true
 
     # ==========================================
