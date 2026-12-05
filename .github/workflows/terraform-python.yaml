@@ -1,4 +1,4 @@
-name: Terraform-python
+name: 101. Python - SonarQube, DockerHub, Terraform, GKE
 
 on:
   workflow_dispatch:
@@ -51,12 +51,11 @@ jobs:
 
     - name: Terraform Format
       if: inputs.terraform_action == 'fmt'
-      working-directory: terraform-with-python
+      working-directory: python-with-terraform
       run: terraform fmt -check -recursive
 
     # ==========================================
     # 4. SONARQUBE CLOUD SECURITY SCAN
-    # Only runs when Apply is selected
     # ==========================================
 
     - name: SonarQube Cloud Security Scan
@@ -65,13 +64,12 @@ jobs:
       env:
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
       with:
-        projectBaseDir: terraform-with-python
+        projectBaseDir: python-with-terraform
         args: >
-          -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }} -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }} -Dsonar.sources=. -Dsonar.inclusions=app.py -Dsonar.python.version=3.12 -Dsonar.qualitygate.wait=true
+          -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }} -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }} -Dsonar.sources=. -Dsonar.inclusions=app.py,*.tf,Dockerfile,requirements.txt,deployment.yaml -Dsonar.python.version=3.12 -Dsonar.qualitygate.wait=true
 
     # ==========================================
     # 5. DOCKER HUB LOGIN
-    # Only runs when Apply is selected
     # ==========================================
 
     - name: Docker Hub Login
@@ -83,15 +81,14 @@ jobs:
 
     # ==========================================
     # 6. BUILD AND PUSH DOCKER IMAGE
-    # Only runs when Apply is selected
     # ==========================================
 
     - name: Build and Push Docker Image
       if: inputs.terraform_action == 'apply'
       uses: docker/build-push-action@v6
       with:
-        context: ./terraform-with-python
-        file: ./terraform-with-python/Dockerfile
+        context: ./python-with-terraform
+        file: ./python-with-terraform/Dockerfile
         push: true
         tags: dhileepdevops/python-app:v3
 
@@ -108,12 +105,12 @@ jobs:
         create_credentials_file: true
 
     # ==========================================
-    # 8. TERRAFORM INITIALIZE
+    # 8. TERRAFORM INIT
     # ==========================================
 
     - name: Terraform Init
       if: inputs.terraform_action != 'fmt'
-      working-directory: terraform-with-python
+      working-directory: python-with-terraform
       run: terraform init -input=false
 
     # ==========================================
@@ -122,7 +119,7 @@ jobs:
 
     - name: Terraform Validate
       if: inputs.terraform_action == 'validate'
-      working-directory: terraform-with-python
+      working-directory: python-with-terraform
       run: terraform validate
 
     # ==========================================
@@ -131,7 +128,7 @@ jobs:
 
     - name: Terraform Plan
       if: inputs.terraform_action == 'plan'
-      working-directory: terraform-with-python
+      working-directory: python-with-terraform
       run: terraform plan -input=false
 
     # ==========================================
@@ -140,5 +137,5 @@ jobs:
 
     - name: Terraform Apply
       if: inputs.terraform_action == 'apply'
-      working-directory: terraform-with-python
+      working-directory: python-with-terraform
       run: terraform apply -input=false -auto-approve
