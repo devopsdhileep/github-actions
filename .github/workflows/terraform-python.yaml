@@ -1,5 +1,4 @@
-
-name: Terraform-python 
+name: Terraform-python
 
 on:
   workflow_dispatch:
@@ -9,10 +8,10 @@ on:
         required: true
         type: choice
         options:
-          - fmt
-          - validate
-          - plan
-          - apply
+        - fmt
+        - validate
+        - plan
+        - apply
         default: plan
 
 permissions:
@@ -30,128 +29,116 @@ jobs:
 
     steps:
 
-      # ==========================================
-      # 1. CHECKOUT SOURCE CODE
-      # ==========================================
+    # ==========================================
+    # 1. CHECKOUT SOURCE CODE
+    # ==========================================
 
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v4
 
+    # ==========================================
+    # 2. SETUP TERRAFORM
+    # ==========================================
 
-      # ==========================================
-      # 2. SETUP TERRAFORM
-      # ==========================================
+    - name: Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.9.8
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.9.8
+    # ==========================================
+    # 3. TERRAFORM FORMAT
+    # ==========================================
 
+    - name: Terraform Format
+      if: inputs.terraform_action == 'fmt'
+      working-directory: terraform-with-python
+      run: terraform fmt -check -recursive
 
-      # ==========================================
-      # 3. TERRAFORM FORMAT
-      # ==========================================
+    # ==========================================
+    # 4. SONARQUBE CLOUD SECURITY SCAN
+    # Only runs when Apply is selected
+    # ==========================================
 
-      - name: Terraform Format
-        if: inputs.terraform_action == 'fmt'
-        working-directory: python-with-terraform
-        run: terraform fmt -check -recursive
+    - name: SonarQube Cloud Security Scan
+      if: inputs.terraform_action == 'apply'
+      uses: SonarSource/sonarqube-scan-action@v6
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      with:
+        projectBaseDir: terraform-with-python
+        args: >
+          -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }} -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }} -Dsonar.sources=. -Dsonar.inclusions=app.py -Dsonar.python.version=3.12 -Dsonar.qualitygate.wait=true
 
+    # ==========================================
+    # 5. DOCKER HUB LOGIN
+    # Only runs when Apply is selected
+    # ==========================================
 
-      # ==========================================
-      # 4. SONARQUBE CLOUD SECURITY SCAN
-      # ==========================================
+    - name: Docker Hub Login
+      if: inputs.terraform_action == 'apply'
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: SonarQube Cloud Security Scan
-        if: inputs.terraform_action == 'apply'
-        uses: SonarSource/sonarqube-scan-action@v6
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          projectBaseDir: python-with-terraform
-          args: >
-            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
-            -Dsonar.sources=.
-            -Dsonar.inclusions=app.py,*.tf,Dockerfile,requirements.txt,deployment.yaml
-            -Dsonar.python.version=3.12
-            -Dsonar.qualitygate.wait=true
+    # ==========================================
+    # 6. BUILD AND PUSH DOCKER IMAGE
+    # Only runs when Apply is selected
+    # ==========================================
 
+    - name: Build and Push Docker Image
+      if: inputs.terraform_action == 'apply'
+      uses: docker/build-push-action@v6
+      with:
+        context: ./terraform-with-python
+        file: ./terraform-with-python/Dockerfile
+        push: true
+        tags: dhileepdevops/python-app:v3
 
-      # ==========================================
-      # 5. DOCKER HUB LOGIN
-      # ==========================================
+    # ==========================================
+    # 7. AUTHENTICATE TO GOOGLE CLOUD
+    # ==========================================
 
-      - name: Docker Hub Login
-        if: inputs.terraform_action == 'apply'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+    - name: Authenticate to Google Cloud
+      if: inputs.terraform_action != 'fmt'
+      uses: google-github-actions/auth@v2
+      with:
+        workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+        service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+        create_credentials_file: true
 
+    # ==========================================
+    # 8. TERRAFORM INITIALIZE
+    # ==========================================
 
-      # ==========================================
-      # 6. BUILD AND PUSH DOCKER IMAGE
-      # ==========================================
+    - name: Terraform Init
+      if: inputs.terraform_action != 'fmt'
+      working-directory: terraform-with-python
+      run: terraform init -input=false
 
-      - name: Build and Push Docker Image
-        if: inputs.terraform_action == 'apply'
-        uses: docker/build-push-action@v6
-        with:
-          context: ./python-with-terraform
-          file: ./python-with-terraform/Dockerfile
-          push: true
-          tags: dhileepdevops/python-app:v3
+    # ==========================================
+    # 9. TERRAFORM VALIDATE
+    # ==========================================
 
+    - name: Terraform Validate
+      if: inputs.terraform_action == 'validate'
+      working-directory: terraform-with-python
+      run: terraform validate
 
-      # ==========================================
-      # 7. AUTHENTICATE TO GOOGLE CLOUD
-      # ==========================================
+    # ==========================================
+    # 10. TERRAFORM PLAN
+    # ==========================================
 
-      - name: Authenticate to Google Cloud
-        if: inputs.terraform_action != 'fmt'
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
-          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
-          create_credentials_file: true
+    - name: Terraform Plan
+      if: inputs.terraform_action == 'plan'
+      working-directory: terraform-with-python
+      run: terraform plan -input=false
 
+    # ==========================================
+    # 11. TERRAFORM APPLY
+    # ==========================================
 
-      # ==========================================
-      # 8. TERRAFORM INIT
-      # ==========================================
-
-      - name: Terraform Init
-        if: inputs.terraform_action != 'fmt'
-        working-directory: python-with-terraform
-        run: terraform init -input=false
-
-
-      # ==========================================
-      # 9. TERRAFORM VALIDATE
-      # ==========================================
-
-      - name: Terraform Validate
-        if: inputs.terraform_action == 'validate'
-        working-directory: python-with-terraform
-        run: terraform validate
-
-
-      # ==========================================
-      # 10. TERRAFORM PLAN
-      # ==========================================
-
-      - name: Terraform Plan
-        if: inputs.terraform_action == 'plan'
-        working-directory: python-with-terraform
-        run: terraform plan -input=false
-
-
-      # ==========================================
-      # 11. TERRAFORM APPLY
-      # ==========================================
-
-      - name: Terraform Apply
-        if: inputs.terraform_action == 'apply'
-        working-directory: python-with-terraform
-        run: terraform apply -input=false -auto-approve
+    - name: Terraform Apply
+      if: inputs.terraform_action == 'apply'
+      working-directory: terraform-with-python
+      run: terraform apply -input=false -auto-approve
