@@ -19,18 +19,19 @@ permissions:
   id-token: write
 
 jobs:
-  build-and-deploy:
+  create-gke-cluster:
+    name: Terraform GKE Cluster
     runs-on: ubuntu-latest
 
     env:
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
       TF_VAR_region: ${{ vars.GKE_REGION }}
-      TF_VAR_container_image: dhileepdevops/python-app:v3
+      TF_VAR_cluster_name: ${{ vars.GKE_CLUSTER }}
 
     steps:
 
     # ==========================================
-    # 1. CHECKOUT SOURCE CODE
+    # 1. CHECKOUT REPOSITORY
     # ==========================================
 
     - name: Checkout repository
@@ -55,45 +56,7 @@ jobs:
       run: terraform fmt -check -recursive
 
     # ==========================================
-    # 4. SONARQUBE CLOUD SECURITY SCAN
-    # ==========================================
-
-    - name: SonarQube Cloud Security Scan
-      if: inputs.terraform_action == 'apply'
-      uses: SonarSource/sonarqube-scan-action@v6
-      env:
-        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-      with:
-        projectBaseDir: python-with-terraform
-        args: >
-          -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }} -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }} -Dsonar.sources=. -Dsonar.inclusions=app.py,*.tf,Dockerfile,requirements.txt,deployment.yaml -Dsonar.python.version=3.12 -Dsonar.qualitygate.wait=true
-
-    # ==========================================
-    # 5. DOCKER HUB LOGIN
-    # ==========================================
-
-    - name: Docker Hub Login
-      if: inputs.terraform_action == 'apply'
-      uses: docker/login-action@v3
-      with:
-        username: ${{ secrets.DOCKERHUB_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-    # ==========================================
-    # 6. BUILD AND PUSH DOCKER IMAGE
-    # ==========================================
-
-    - name: Build and Push Docker Image
-      if: inputs.terraform_action == 'apply'
-      uses: docker/build-push-action@v6
-      with:
-        context: ./python-with-terraform
-        file: ./python-with-terraform/Dockerfile
-        push: true
-        tags: dhileepdevops/python-app:v3
-
-    # ==========================================
-    # 7. AUTHENTICATE TO GOOGLE CLOUD
+    # 4. AUTHENTICATE TO GOOGLE CLOUD
     # ==========================================
 
     - name: Authenticate to Google Cloud
@@ -105,7 +68,7 @@ jobs:
         create_credentials_file: true
 
     # ==========================================
-    # 8. TERRAFORM INIT
+    # 5. TERRAFORM INIT
     # ==========================================
 
     - name: Terraform Init
@@ -114,7 +77,7 @@ jobs:
       run: terraform init -input=false
 
     # ==========================================
-    # 9. TERRAFORM VALIDATE
+    # 6. TERRAFORM VALIDATE
     # ==========================================
 
     - name: Terraform Validate
@@ -123,7 +86,7 @@ jobs:
       run: terraform validate
 
     # ==========================================
-    # 10. TERRAFORM PLAN
+    # 7. TERRAFORM PLAN
     # ==========================================
 
     - name: Terraform Plan
@@ -132,10 +95,19 @@ jobs:
       run: terraform plan -input=false
 
     # ==========================================
-    # 11. TERRAFORM APPLY
+    # 8. TERRAFORM APPLY
     # ==========================================
 
     - name: Terraform Apply
       if: inputs.terraform_action == 'apply'
       working-directory: python-with-terraform
       run: terraform apply -input=false -auto-approve
+
+    # ==========================================
+    # 9. DISPLAY TERRAFORM OUTPUTS
+    # ==========================================
+
+    - name: Display GKE Cluster Details
+      if: inputs.terraform_action == 'apply'
+      working-directory: python-with-terraform
+      run: terraform output
