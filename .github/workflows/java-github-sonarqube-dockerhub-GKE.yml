@@ -1,20 +1,14 @@
-
-name: 101. Python - SonarQube, DockerHub, Terraform, GKE Deployment
+name: 101.Java- dockerfiles,sonarQube,dockerhub,gke
 
 on:
+  # push:
+  #   branches:
+  #     - main
+  #   paths:
+  #     - '.github/workflows/5.github-sonarqube-dockerhub-GKE.yaml'
+
   workflow_dispatch:
-    inputs:
-      terraform_action:
-        description: 'Select Terraform Action'
-        required: true
-        type: choice
-        options:
-          - fmt
-          - validate
-          - plan
-          - apply
-          - destroy
-        default: plan
+
 
 permissions:
   contents: read
@@ -22,222 +16,97 @@ permissions:
 
 jobs:
   build-and-deploy:
-    name: Terraform GKE Infrastructure and Deployment
     runs-on: ubuntu-latest
-
-    env:
-      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
-      TF_VAR_region: ${{ vars.GKE_REGION }}
-      TF_VAR_cluster_name: ${{ vars.GKE_CLUSTER }}
 
     steps:
 
-      # ==========================================
-      # 1. CHECKOUT SOURCE CODE
-      # ==========================================
+    # ==========================================
+    # 1. CHECKOUT SOURCE CODE
+    # ==========================================
 
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v3
 
+    # ==========================================
+    # 2. SONARQUBE CLOUD SECURITY SCAN
+    # ==========================================
 
-      # ==========================================
-      # 2. SETUP TERRAFORM
-      # ==========================================
+    - name: SonarQube Cloud Security Scan
+      uses: SonarSource/sonarqube-scan-action@v6
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      with:
+        args: >
+          -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }} -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }} -Dsonar.sources=. -Dsonar.inclusions=app.py -Dsonar.python.version=3.12 -Dsonar.qualitygate.wait=true
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.9.8
+    # ==========================================
+    # 3. DOCKER HUB LOGIN
+    # ==========================================
 
+    - name: Docker Hub Login
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKERHUB_USERNAME }}
+        password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # ==========================================
-      # 3. TERRAFORM FORMAT
-      # ==========================================
+    # ==========================================
+    # 4. BUILD AND PUSH DOCKER IMAGE
+    # ==========================================
 
-      - name: Terraform Format
-        if: inputs.terraform_action == 'fmt'
-        working-directory: python-with-terraform
-        run: terraform fmt -check -recursive
+    - name: Build and Push Docker Image
+      uses: docker/build-push-action@v6
+      with:
+        context: .
+        push: true
+        tags: dhileepdevops/python-app:v3
 
+    # ==========================================
+    # 5. DEBUG GITHUB OIDC CLAIMS
+    # ==========================================
 
-      # ==========================================
-      # 4. AUTHENTICATE TO GOOGLE CLOUD
-      # ==========================================
+    - name: Debug GitHub OIDC Claims
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const token = await core.getIDToken();
+          const payload = JSON.parse(
+            Buffer.from(token.split('.')[1], 'base64url').toString()
+          );
 
-      - name: Authenticate to Google Cloud
-        if: inputs.terraform_action != 'fmt'
-        uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
-          create_credentials_file: true
+          core.info(JSON.stringify({
+            repository: payload.repository,
+            ref: payload.ref,
+            sub: payload.sub,
+            aud: payload.aud
+          }, null, 2));
 
+    # ==========================================
+    # 6. AUTHENTICATE TO GOOGLE CLOUD
+    # ==========================================
 
-      # ==========================================
-      # 5. TERRAFORM INIT
-      # ==========================================
+    - name: Authenticate to Google Cloud
+      uses: google-github-actions/auth@v2
+      with:
+        workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+        service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
-      - name: Terraform Init
-        if: inputs.terraform_action != 'fmt'
-        working-directory: python-with-terraform
-        run: terraform init -input=false
+    # ==========================================
+    # 7. GET GKE CREDENTIALS
+    # ==========================================
 
+    - name: Get GKE credentials
+      uses: google-github-actions/get-gke-credentials@v2
+      with:
+        cluster_name: ${{ vars.GKE_CLUSTER }}
+        location: ${{ vars.GKE_REGION }}
+        project_id: ${{ vars.GCP_PROJECT_ID }}
 
-      # ==========================================
-      # 6. TERRAFORM VALIDATE
-      # ==========================================
+    # ==========================================
+    # 8. DEPLOY TO GKE
+    # ==========================================
 
-      - name: Terraform Validate
-        if: inputs.terraform_action == 'validate'
-        working-directory: python-with-terraform
-        run: terraform validate
-
-
-      # ==========================================
-      # 7. TERRAFORM PLAN
-      # ==========================================
-
-      - name: Terraform Plan
-        if: inputs.terraform_action == 'plan'
-        working-directory: python-with-terraform
-        run: terraform plan -input=false
-
-
-      # ==========================================
-      # 8. SONARQUBE CLOUD SECURITY SCAN
-      # ==========================================
-
-      - name: SonarQube Cloud Security Scan
-        if: inputs.terraform_action == 'apply'
-        uses: SonarSource/sonarqube-scan-action@v6
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
-        with:
-          projectBaseDir: python-with-terraform
-          args: >
-            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
-            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
-            -Dsonar.sources=.
-            -Dsonar.inclusions=app.py,*.tf,Dockerfile,requirements.txt,deployment.yaml
-            -Dsonar.python.version=3.12
-            -Dsonar.qualitygate.wait=true
-
-
-      # ==========================================
-      # 9. DOCKER HUB LOGIN
-      # ==========================================
-
-      - name: Docker Hub Login
-        if: inputs.terraform_action == 'apply'
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-
-      # ==========================================
-      # 10. BUILD AND PUSH DOCKER IMAGE
-      # ==========================================
-
-      - name: Build and Push Docker Image
-        if: inputs.terraform_action == 'apply'
-        uses: docker/build-push-action@v6
-        with:
-          context: ./python-with-terraform
-          file: ./python-with-terraform/Dockerfile
-          push: true
-          tags: dhileepdevops/python-app:v3
-
-
-      # ==========================================
-      # 11. TERRAFORM APPLY - CREATE GKE CLUSTER
-      # ==========================================
-
-      - name: Terraform Apply
-        if: inputs.terraform_action == 'apply'
-        working-directory: python-with-terraform
-        run: terraform apply -input=false -auto-approve
-
-
-      # ==========================================
-      # 12. TERRAFORM DESTROY
-      # ==========================================
-
-      - name: Terraform Destroy
-        if: inputs.terraform_action == 'destroy'
-        working-directory: python-with-terraform
-        run: terraform destroy -input=false -auto-approve
-
-
-      # ==========================================
-      # 13. GET GKE CLUSTER CREDENTIALS
-      # ==========================================
-
-      - name: Get GKE Credentials
-        if: inputs.terraform_action == 'apply'
-        uses: google-github-actions/get-gke-credentials@v2
-        with:
-          cluster_name: ${{ vars.GKE_CLUSTER }}
-          location: ${{ vars.GKE_REGION }}
-          project_id: ${{ vars.GCP_PROJECT_ID }}
-
-
-      # ==========================================
-      # 14. CREATE KUBERNETES NAMESPACE
-      # ==========================================
-
-      - name: Create Kubernetes Namespace
-        if: inputs.terraform_action == 'apply'
-        run: |
-          kubectl create namespace my-workspace \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-
-      # ==========================================
-      # 15. DEPLOY PYTHON APPLICATION
-      # ==========================================
-
-      - name: Deploy Python Application
-        if: inputs.terraform_action == 'apply'
-        run: |
-          kubectl apply -f python-with-terraform/deployment.yaml
-
-
-      # ==========================================
-      # 16. VERIFY KUBERNETES DEPLOYMENT
-      # ==========================================
-
-      - name: Verify Kubernetes Deployment
-        if: inputs.terraform_action == 'apply'
-        run: |
-
-          echo "Checking Deployment..."
-
-          kubectl rollout status deployment/python-app \
-            -n my-workspace --timeout=300s
-
-          echo "=================================="
-          echo "KUBERNETES DEPLOYMENT DETAILS"
-          echo "=================================="
-
-          kubectl get deployments -n my-workspace
-
-          echo "=================================="
-          echo "KUBERNETES POD DETAILS"
-          echo "=================================="
-
-          kubectl get pods -n my-workspace
-
-          echo "=================================="
-          echo "GKE DEPLOYMENT COMPLETED"
-          echo "=================================="
-
-
-      # ==========================================
-      # 17. DISPLAY TERRAFORM OUTPUTS
-      # ==========================================
-
-      - name: Display GKE Cluster Details
-        if: inputs.terraform_action == 'apply'
-        working-directory: python-with-terraform
-        run: terraform output
+    - name: Deploy to GKE
+      run: |
+        kubectl apply -f deployment.yaml
+        kubectl rollout status deployment/python-app \
+          -n my-workspace --timeout=180s
