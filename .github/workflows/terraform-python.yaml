@@ -1,4 +1,4 @@
-name: 101. Python - SonarQube, DockerHub, Terraform, GKE
+name: Terraform-python
 
 on:
   workflow_dispatch:
